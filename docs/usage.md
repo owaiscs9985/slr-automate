@@ -1,13 +1,12 @@
 # SLR-Automate User Guide
 
-This guide covers advanced usage beyond the quick-start in the README.
+This guide covers configuration, source behavior, screening, and outputs for SLR-Automate.
 
 ## Configuration reference
 
-SLR-Automate reads a YAML config file. Every field is optional except for
-one of query or concepts.
+SLR-Automate reads a YAML configuration file. A configuration must provide either a raw `query` or structured `concepts`.
 
-### Query input (choose one)
+### Query input
 
 Structured concepts (recommended):
 
@@ -18,118 +17,106 @@ Structured concepts (recommended):
       another concept:
         - synonym
 
-The pipeline generates a boolean query:
-
-    ("concept name" OR "synonym 1" OR "synonym 2")
-    AND ("another concept" OR "synonym")
+The pipeline constructs a canonical Boolean query by joining synonyms within each concept with OR and joining concepts with AND.
 
 Raw query string:
 
-    query: "reinforcement learning MAC protocol wireless sensor networks"
+    query: '"reinforcement learning" AND "wireless sensor network"'
 
 ### Filtering
 
-    Field             Type    Default   Purpose
-    from_year         int     none      Lower bound on publication year
-    to_year           int     none      Upper bound on publication year
-    max_per_source    int     100       Maximum records per source
-    sources           list    all 6     Which sources to query
+| Field | Type | Default | Purpose |
+|---|---|---:|---|
+| `from_year` | int | none | Lower publication-year bound |
+| `to_year` | int | none | Upper publication-year bound |
+| `max_per_source` | int | 100 | Maximum records retrieved from each source |
+| `sources` | list | all configured sources | Sources to query |
+
+The per-source maximum is a retrieval cap, not a guarantee that the source will return that many records. Actual counts depend on query matching, provider limits, API availability, and rate limiting.
 
 ### Screening
 
-    Field                  Type    Default   Purpose
-    include_keywords       list    []        Papers must contain at least N
-    exclude_keywords       list    []        Papers with these are dropped
-    min_include_matches    int     1         Minimum include keywords to match
+| Field | Type | Default | Purpose |
+|---|---|---:|---|
+| `include_keywords` | list | [] | Inclusion terms to match |
+| `exclude_keywords` | list | [] | Terms that cause exclusion |
+| `min_include_matches` | int | 1 | Minimum number of distinct inclusion terms that must match |
 
 ### Output
 
-    Field                Type    Default   Purpose
-    output_dir           str     output    Parent folder for outputs
-    use_timestamp        bool    true      Timestamped subfolder per run
-    abstract_max_chars   int     300       Truncate abstracts to N chars
+| Field | Type | Default | Purpose |
+|---|---|---:|---|
+| `output_dir` | str | output | Parent folder for outputs |
+| `use_timestamp` | bool | true | Create a timestamped subfolder per run |
+| `abstract_max_chars` | int | 300 | Abstract length in the truncated output |
 
-## Query builder
+## Query builder and source adaptation
 
-The query builder transforms structured concepts into source-specific
-queries:
+The canonical Boolean expression is adapted to the query syntax accepted by each provider. In the current implementation:
 
-    Source             Query form
-    OpenAlex           Canonical boolean
-    Crossref           Plain keyword string
-    DOAJ               Simple OR of concept names
-    Europe PMC         Simple OR of concept names
-    Semantic Scholar   Plain keyword string
-    arXiv              Canonical boolean + submittedDate filter
+| Source | Query form |
+|---|---|
+| OpenAlex | Canonical Boolean query |
+| Crossref | Plain keyword string |
+| DOAJ | Canonical Boolean query |
+| Europe PMC | Canonical Boolean query |
+| Semantic Scholar | Plain keyword string |
+| arXiv | Canonical Boolean query, with date filtering where configured |
 
-## Sources and rate limits
+Year filtering is passed using the date-filter parameters supported by each connector. Provider-side interpretation and indexing behavior can differ; inspect the saved run metadata and provider documentation when interpreting results.
 
-    Source             Rate limit                    Recommended spacing
-    OpenAlex           Polite pool (100k/day)        No limit
-    Crossref           ~50 req/s                     No limit
-    DOAJ               Generous                      No limit
-    Europe PMC         Generous                      No limit
-    Semantic Scholar   Shared pool without key       Space 5+ min apart
-    arXiv              1 req / 3 s                   Space 15+ min apart
+## Sources, limits, and availability
 
-SLR-Automate handles rate limits gracefully: when a source returns HTTP 429
-or 503, it respects the Retry-After header and retries with exponential
-backoff. If retries are exhausted, the source is skipped and the pipeline
-continues.
+Each connector has a configurable maximum number of records to retrieve per source. Pagination and rate limits are handled by the individual connectors. A provider may return fewer records than the configured cap, return no records, or be skipped when access is unavailable or retry attempts are exhausted. Semantic Scholar may rate-limit unauthenticated requests, and arXiv applies request-rate restrictions.
+
+Consequently, a run is bounded by its configured retrieval cap and by the behavior of external services. The same configuration does not guarantee identical results on later dates because provider indexes, metadata, APIs, and rate limits can change.
 
 ## Screening rules
 
-Given include_keywords, exclude_keywords, and min_include_matches:
+Screening uses each record's title and available abstract:
 
-1. If a paper matches any exclude keyword, it is excluded.
-2. If no include keywords are defined, all papers pass.
-3. Otherwise, a paper is included only if it matches at least
-   min_include_matches include keywords.
+1. The title and abstract are combined and converted to lowercase.
+2. Exclusion keywords are checked first. A record matching any exclusion keyword is excluded.
+3. If no inclusion keywords are configured, a record not excluded by the previous step is retained.
+4. Otherwise, the number of distinct inclusion keywords found is counted. The record is retained when the count is at least `min_include_matches`.
 
-Keyword matching is case-insensitive and searches title and abstract.
+Each inclusion keyword contributes at most one match. Matching uses substring searches, not word-boundary matching. If an abstract is missing, screening uses the title alone. This is a preliminary automated screening step; it does not replace manual assessment or full-text eligibility review.
+
+## Deduplication
+
+Records are deduplicated using DOI matching followed by normalized-title matching. DOI values are trimmed and lowercased before exact comparison. Titles are lowercased, punctuation is removed, and repeated whitespace is collapsed before exact comparison. This is not fuzzy matching. When a duplicate is found, the first encountered record is retained and missing metadata fields may be filled from the subsequent record.
 
 ## Output artifacts
 
-    File                         Contents
-    results_all.csv              All deduplicated papers
-    results_included.csv         Screened, truncated abstracts, keys
-    results_included_full.csv    Same with full abstracts
-    results_included.xlsx        Two sheets: results + bibtex
-    results_included.bib         Standalone BibTeX file
-    prisma_flow.png              PRISMA 2020 diagram
-    query_metadata.txt           Human-readable run summary
-    config_used.yaml             Exact config used
+| File | Contents |
+|---|---|
+| `results_all.csv` | Deduplicated records before screening |
+| `results_included.csv` | Records retained after screening, with truncated abstracts |
+| `results_included_full.csv` | Retained records with full abstracts |
+| `results_included.xlsx` | Excel workbook |
+| `results_included.bib` | Standalone BibTeX file |
+| `prisma_flow.png` | Automated identification and preliminary-screening flow |
+| `query_metadata.txt` | Human-readable run summary and source counts |
+| `config_used.yaml` | Configuration used for the run |
 
-## Reproducibility
+The screening-flow diagram reports the stages performed by the software. It does not represent full-text eligibility assessment or final study inclusion.
 
-Every run is fully reproducible:
+## Reproducibility and traceability
 
-1. The exact config is saved as config_used.yaml in the run folder.
-2. Outputs are timestamped and never overwrite previous runs.
-3. All sources are open-access and free.
-4. query_metadata.txt records the canonical query and per-source counts.
+Each run is written to a unique timestamped folder. The configuration is copied to `config_used.yaml`, and `query_metadata.txt` records the canonical query and retrieval and processing counts. These files document the configuration and processing steps used in a run.
 
-To rerun a past search, use its config_used.yaml:
+To rerun a prior configuration, pass its saved YAML file to the command-line interface:
 
-    python -m src.slr_automate.cli output/2026-10-15_12-00-00/config_used.yaml
+    slr-automate output/<run-folder>/config_used.yaml
+
+Rerunning a configuration does not guarantee identical retrieval results because external APIs and their indexed records can change. For stronger reproducibility, preserve the original retrieved-record files and run metadata alongside the configuration.
 
 ## Troubleshooting
 
-PermissionError when writing Excel:
-Close the file in Excel, or use use_timestamp: true.
+**PermissionError when writing Excel:** Close the workbook in Excel, or use timestamped output folders.
 
-Semantic Scholar returns 0 results:
-The free tier is shared. Request a free API key at
-https://www.semanticscholar.org/product/api and add it as
-semantic_scholar_api_key in the config.
+**Semantic Scholar returns few or no results:** Unauthenticated access may be rate-limited. Check the provider's current API guidance and the run log.
 
-arXiv returns 0 results:
-arXiv rate-limits aggressive callers. Wait 15+ minutes between runs.
+**arXiv returns no results:** Check the query syntax, date range, and provider rate limits.
 
-DOAJ returns 0 results:
-DOAJ treats space-separated terms as AND. Use simple concept names to
-increase recall.
-
-No output for a specific source:
-The source may be temporarily unreachable. Check query_metadata.txt for
-per-source counts and the terminal log for retry messages.
+**A source returns no output:** The provider may be temporarily unavailable, the query may not match indexed records, or a rate limit may have been reached. Check `query_metadata.txt` and the terminal log.
