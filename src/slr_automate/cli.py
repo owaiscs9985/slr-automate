@@ -202,7 +202,8 @@ def run(config_path):
     year_label = "any - any"
     if from_year or to_year:
         year_label = str(from_year or "any") + " - " + str(to_year or "any")
-    active_sources = {k: v for k, v in per_source_counts.items() if v > 0}
+    # Keep zero-result sources visible so the flow diagram documents every searched source.
+    active_sources = per_source_counts
     prisma_metadata = {
         "per_source": active_sources,
         "canonical_query": canonical_query,
