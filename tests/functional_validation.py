@@ -63,14 +63,16 @@ def run_all_tests():
     # ---------- FT-04: query_builder per-source adaptation ----------
     try:
         from src.slr_automate.query_builder import adapt_for_source
-        q, params = adapt_for_source("CANON", "PLAIN", "doaj", 2018, 2024,
-                                     concepts={"a": []})
-        ok = (q == '"a"' and params.get("from_year") == 2018)
-        _record(results, "FT-04", "Query builder - per-source adaptation",
-                "DOAJ receives simple OR + year params", ok)
+        doaj_q, doaj_params = adapt_for_source("CANON", "PLAIN", "doaj", 2018, 2024)
+        epmc_q, epmc_params = adapt_for_source("CANON", "PLAIN", "europepmc", 2018, 2024)
+        ok = (doaj_q == "CANON" and epmc_q == "CANON"
+              and doaj_params.get("from_year") == 2018
+              and epmc_params.get("to_year") == 2024)
+        _record(results, "FT-04", "Query builder - DOAJ/Europe PMC",
+                "Both receive canonical query and year bounds", ok)
     except Exception as e:
-        _record(results, "FT-04", "Query builder - per-source adaptation",
-                "Source-adapted query", False, str(e))
+        _record(results, "FT-04", "Query builder - DOAJ/Europe PMC",
+                "Canonical query and year bounds", False, str(e))
 
     # ---------- FT-05: deduplication by DOI ----------
     try:

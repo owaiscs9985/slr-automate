@@ -109,17 +109,11 @@ def adapt_for_source(
         return plain_query, {"year": _s2_year_str(from_year, to_year)}
 
     if source == "doaj":
-        if concepts:
-            q = build_simple_or_query(concepts)
-        else:
-            q = plain_query
+        q = canonical_query if canonical_query else plain_query
         return q, {"from_year": from_year, "to_year": to_year}
 
     if source == "europepmc":
-        if concepts:
-            q = build_simple_or_query(concepts)
-        else:
-            q = plain_query
+        q = canonical_query if canonical_query else plain_query
         return q, {"from_year": from_year, "to_year": to_year}
 
     return plain_query, {}

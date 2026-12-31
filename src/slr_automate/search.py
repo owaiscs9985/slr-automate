@@ -9,7 +9,7 @@ from typing import List, Dict
 from dataclasses import dataclass, asdict
 
 
-USER_AGENT = "SLR-Automate/0.1 (https://github.com/yourname/slr-automate; mailto:researcher@example.com)"
+USER_AGENT = "SLR-Automate/0.1.0 (https://github.com/owaiscs9985/slr-automate)"
 
 
 @dataclass

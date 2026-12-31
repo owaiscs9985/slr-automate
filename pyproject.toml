@@ -52,7 +52,7 @@ Repository = "https://github.com/owaiscs9985/slr-automate"
 Issues = "https://github.com/owaiscs9985/slr-automate/issues"
 
 [project.scripts]
-slr-automate = "src.slr_automate.cli:main"
+slr-automate = "slr_automate.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
