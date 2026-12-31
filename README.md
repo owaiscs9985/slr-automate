@@ -1,129 +1,90 @@
 # SLR-Automate
 
-An open-source Python pipeline for automated systematic literature reviews.
-SLR-Automate builds validated boolean queries from structured concepts,
-searches multiple open-access databases in parallel, deduplicates results,
-applies keyword-based screening, and produces reproducible output artifacts
-including PRISMA 2020 flow diagrams and BibTeX citation files.
+An open-source Python pipeline that supports selected stages of systematic literature reviews. SLR-Automate builds source-adapted search queries from structured concepts, retrieves bibliographic records from scholarly APIs, deduplicates records across sources, applies configurable title- and abstract-based keyword screening, and produces bibliographic files, run metadata, and an automated screening-flow diagram.
 
 ## Features
 
-- Multi-source search: OpenAlex, Crossref, DOAJ, Europe PMC (all free, no
-  API key required). Optional: Semantic Scholar and arXiv.
-- Structured query builder: define research concepts with synonyms and get
-  an auto-generated boolean query, adapted per source.
-- Year-range filter: restrict retrieval to any publication window.
-- Cross-source deduplication by DOI and normalized title.
-- Keyword-based screening with a configurable minimum-match threshold.
-- PRISMA 2020 flow diagram: auto-generated, publication-ready.
-- BibTeX export: standalone .bib file plus citation keys embedded in the
-  CSV and Excel output.
-- Abstract truncation: control output file size; full abstracts preserved
-  in a separate file.
-- Timestamped outputs: every run goes to its own folder.
-- Reproducible: the exact configuration is saved as config_used.yaml.
-- Interactive GUI: Streamlit interface with Pipeline, Dashboard, and
-  Results tabs.
-- Dashboard: six bibliometric charts.
+- Six scholarly API connectors: OpenAlex, Crossref, DOAJ, Europe PMC, Semantic Scholar, and arXiv.
+- Structured query builder for research concepts and synonyms, with source-specific query adaptation.
+- Configurable publication-year range and maximum number of records retrieved per source.
+- Cross-source deduplication using DOI and normalized-title matching.
+- Configurable preliminary screening based on title and available abstract.
+- Automated identification and preliminary-screening flow diagram (not a full PRISMA 2020 review flow).
+- BibTeX export, CSV files, and an Excel workbook.
+- Timestamped run folders containing the configuration and run summary.
+- Streamlit GUI with Pipeline, Dashboard, and Results tabs.
+
+Retrieval is subject to per-source limits, API availability, rate limits, and changes in the providers' indexes. Results should not be interpreted as exhaustive coverage, and repeating a search may not return identical records.
 
 ## Installation
 
+Python 3.10 or newer is required.
+
     git clone https://github.com/owaiscs9985/slr-automate.git
     cd slr-automate
-    python -m venv venv
-    source venv/bin/activate          # Windows: venv\Scripts\activate
-    pip install -r requirements.txt
+    python -m venv .venv
+    # Windows:
+    .venv\Scripts\activate
+    # macOS/Linux:
+    source .venv/bin/activate
+    pip install .
 
-Python 3.10 or newer is required.
+To install the optional graphical-interface dependencies:
+
+    pip install ".[gui]"
+
+The core dependencies and optional dependency groups are declared in `pyproject.toml`.
 
 ## Quick start — Command line
 
-Create a config file (see examples/example_query.yaml):
+A sample configuration is provided in `examples/example_query.yaml`. Run it after installing the package:
 
-    concepts:
-      reinforcement learning:
-        - RL
-        - Q-learning
-      MAC protocol:
-        - medium access control
-      wireless sensor network:
-        - WSN
+    slr-automate examples/example_query.yaml
 
-    from_year: 2018
-    to_year: 2024
-    max_per_source: 50
-    sources:
-      - openalex
-      - crossref
-      - doaj
-      - europepmc
-    output_dir: output
-    use_timestamp: true
-    abstract_max_chars: 300
+The configuration can define concepts and synonyms, a publication-year range, sources, a per-source retrieval cap, screening keywords, and the minimum number of inclusion-keyword matches.
 
-    include_keywords:
-      - reinforcement learning
-      - MAC protocol
-      - wireless sensor network
-    exclude_keywords:
-      - editorial
-      - erratum
-    min_include_matches: 2
+Each run creates a timestamped folder under the configured output directory. Typical outputs include:
 
-Run the pipeline:
-
-    python -m src.slr_automate.cli examples/example_query.yaml
-
-Each run creates a timestamped folder under output/ containing:
-
-    results_all.csv              All deduplicated papers
-    results_included.csv         Screened papers (truncated abstracts)
-    results_included_full.csv    Screened papers (full abstracts)
-    results_included.xlsx        Two-sheet Excel (results + bibtex)
-    results_included.bib         BibTeX file for reference managers
-    prisma_flow.png              PRISMA 2020 flow diagram
-    query_metadata.txt           Human-readable run summary
-    config_used.yaml             Exact configuration for reproducibility
+    results_all.csv              Deduplicated records before screening
+    results_included.csv         Records retained after screening
+    results_included_full.csv    Retained records with full abstracts
+    results_included.xlsx        Excel workbook
+    results_included.bib         BibTeX file
+    prisma_flow.png              Automated identification and preliminary-screening flow
+    query_metadata.txt           Run summary and retrieval counts
+    config_used.yaml             Configuration used for the run
 
 ## Quick start — Streamlit GUI
 
+Install the GUI dependencies, then run:
+
     streamlit run app.py
 
-The GUI opens at http://localhost:8501 with three tabs:
+The GUI provides three tabs:
 
-- Pipeline — configure concepts, sources, year range, and screening rules
-- Dashboard — six bibliometric charts rendered with Plotly
-- Results — searchable table, downloads, and PRISMA diagram
+- Pipeline — configure concepts, sources, year range, and screening rules.
+- Dashboard — descriptive visualizations of the retrieved and deduplicated corpus.
+- Results — inspect retained records and access generated downloads.
 
 ## Data sources
 
-    Source             API key      Coverage                          Notes
-    OpenAlex           Not req.     250M+ works, all disciplines      Recommended
-    Crossref           Not req.     150M+ works, all disciplines      Recommended
-    DOAJ               Not req.     Peer-reviewed open-access journals Recommended
-    Europe PMC         Not req.     33M+ life sciences publications   Reliable
-    Semantic Scholar   Optional     200M+ papers                      Free tier is rate-limited
-    arXiv              Not req.     2M+ preprints                     Aggressively rate-limited
+SLR-Automate provides connectors for OpenAlex, Crossref, DOAJ, Europe PMC, Semantic Scholar, and arXiv. API-key requirements, availability, rate limits, and returned fields are determined by the respective services and may change. Semantic Scholar may require an API key or return rate-limited responses. arXiv applies service usage limits. Consult each provider's current API documentation when planning large retrievals.
 
 ## Testing
 
+Run the project's functional validation script:
+
     python tests/functional_validation.py
-    python -m pytest tests/ -v
-    python tests/performance_benchmark.py
+
+Additional test and benchmark scripts are available in the `tests/` directory. Their results should be interpreted according to the checks implemented in each script; functional checks do not establish screening accuracy against a manually assessed reference dataset.
 
 ## Citation
 
-If you use SLR-Automate in your research, please cite:
-
-    Khan, O. (2026). SLR-Automate: An open-source pipeline for
-    automated systematic literature reviews (v0.1.0).
-    https://github.com/owaiscs9985/slr-automate
-
-See CITATION.cff for machine-readable citation metadata.
+If you use SLR-Automate in your research, please cite the software version you used. Machine-readable citation metadata is provided in `CITATION.cff`.
 
 ## License
 
-MIT — see LICENSE for details.
+MIT — see [LICENSE](LICENSE) for details.
 
 ## Contact
 
