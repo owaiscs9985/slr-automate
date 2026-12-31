@@ -197,8 +197,6 @@ def run(config_path):
         "duplicates_removed": duplicates_removed,
         "screened": len(unique),
         "excluded_title_abstract": len(excluded),
-        "fulltext_assessed": len(included),
-        "excluded_fulltext": 0,
         "included": len(included),
     }
     year_label = "any - any"
